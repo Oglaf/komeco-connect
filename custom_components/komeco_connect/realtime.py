@@ -103,7 +103,6 @@ class KomecoRealtimeListener:
         if parsed.query:
             path = f"{path}?{parsed.query}"
         client.ws_set_options(path=path)
-        client.tls_set(cert_reqs=ssl.CERT_REQUIRED)
         client.enable_logger(_LOGGER)
 
         client.on_connect = self._on_connect
@@ -113,13 +112,16 @@ class KomecoRealtimeListener:
         self._client = client
 
         def _connect() -> None:
+            # Loading the default CA certificates performs blocking filesystem I/O.
+            # Keep TLS setup in the executor along with the socket connection.
+            client.tls_set(cert_reqs=ssl.CERT_REQUIRED)
             client.loop_start()
             rc = client.connect(parsed.hostname, parsed.port or 443, keepalive=60)
             if rc != mqtt.MQTT_ERR_SUCCESS:
                 raise RuntimeError(f"MQTT connect failed rc={rc}")
 
         try:
-            await asyncio.to_thread(_connect)
+            await self._hass.async_add_executor_job(_connect)
             await asyncio.wait_for(self._connected_event.wait(), timeout=20)
             _LOGGER.debug("Komeco realtime MQTT connected to thing(s): %s", self._thing_names)
         except Exception as err:

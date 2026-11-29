@@ -20,6 +20,10 @@ from .const import DOMAIN
 from .entity import KomecoEntity
 
 
+# Keep older HA releases working without overriding deprecated members on new ones.
+_SUPPORTS_NATIVE_TEMPERATURE = hasattr(WaterHeaterEntity, "native_temperature_unit")
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -35,7 +39,9 @@ class KomecoWaterHeater(KomecoEntity, WaterHeaterEntity):
 
     _attr_name = "Heater"
     _attr_supported_features = WaterHeaterEntityFeature.TARGET_TEMPERATURE | WaterHeaterEntityFeature.ON_OFF
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+    if not _SUPPORTS_NATIVE_TEMPERATURE:
+        _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_min_temp = 35
     _attr_max_temp = 60
     _attr_target_temperature_step = 1
@@ -58,16 +64,20 @@ class KomecoWaterHeater(KomecoEntity, WaterHeaterEntity):
         return [STATE_OFF, STATE_GAS]
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         """Return target temperature."""
         temp_set = self.coordinator.data.get("command_values", {}).get("temp_set")
         return float(temp_set) if temp_set is not None else None
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """Return current temperature."""
         current = self.coordinator.data.get("current_temperature")
         return float(current) if current is not None else None
+
+    if not _SUPPORTS_NATIVE_TEMPERATURE:
+        target_temperature = native_target_temperature
+        current_temperature = native_current_temperature
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
         """Set target temperature."""
